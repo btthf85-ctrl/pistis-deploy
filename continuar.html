@@ -2,6 +2,7 @@
 <html lang="es">
 <head>
 <meta charset="UTF-8" />
+<meta name="referrer" content="no-referrer" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
 <meta name="theme-color" content="#050316" />
 <meta name="robots" content="noindex, nofollow" />
@@ -290,11 +291,11 @@
       <div class="progress-bar"><div class="progress-fill"></div></div>
     </div>
 
-    <div class="eyebrow">✦ Pago confirmado</div>
+    <div class="eyebrow">✦ Último paso</div>
     <h1>¿Qué esperas? <em>¡Ya falta poco!</em></h1>
     <p class="lede">
-      Tu pago se procesó con éxito. Ahora necesitamos unos datos clave de tu negocio para que la
-      <strong>Inteligencia Artificial entienda quién eres</strong> y empiece a recomendarte. Esto toma menos de 2 minutos.
+      Necesitamos unos datos de tu negocio para tu informe y tu ficha. Esto toma menos de 2 minutos.
+      Al enviarlos confirmamos tu pago.
     </p>
 
     <div class="form-card">
@@ -313,13 +314,13 @@
       <div class="field">
         <label for="ciudad">¿En qué ciudad operas principalmente?</label>
         <input type="text" id="ciudad" name="ciudad" placeholder="Ej. Querétaro" required />
-        <div class="hint">La ciudad donde quieres que la IA te recomiende a clientes locales.</div>
+        <div class="hint">La ciudad que aparecerá en tu ficha.</div>
       </div>
 
       <div class="field">
         <label for="sitio">Tu sitio web <span class="optional">(opcional)</span></label>
         <input type="url" id="sitio" name="sitio" placeholder="tunegocio.com" />
-        <div class="hint">Si tienes sitio, lo enlazamos a tu ficha de autoridad.</div>
+        <div class="hint">Si tienes sitio, lo enlazamos a tu ficha.</div>
       </div>
 
       <div class="field">
@@ -329,12 +330,6 @@
           Dato concreto y verificable: una cifra, una certificación, una tecnología, años de experiencia, algo medible.
           <span class="ex">Evita frases genéricas como "los mejores" o "alta calidad" — la IA cita hechos, no adjetivos.</span>
         </div>
-      </div>
-
-      <div class="field" id="campo-correo">
-        <label for="correo">Correo donde recibirás tu informe</label>
-        <input type="text" id="correo" name="correo" placeholder="tu@correo.com" required />
-        <div class="hint">A este correo llegará tu Informe de Madurez en IA en PDF.</div>
       </div>
 
       <div class="field">
@@ -350,7 +345,7 @@
         <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 8h10M9 4l4 4-4 4"/></svg>
       </button>
 
-      <div class="reassure">🔒 Tus datos se procesan de forma segura y confidencial</div>
+      <div class="reassure">Tu informe llegará al correo con el que pagaste. El nombre, giro, ciudad, sitio, teléfono y dato único serán públicos en tu ficha. <a href="/privacidad" style="color:inherit">Aviso de privacidad</a></div>
     </div>
 
     <div class="footer-note">PISTIS SOPHIA CORE · pistissophiacore.com</div>
@@ -359,170 +354,68 @@
   <!-- Overlay mientras se procesa -->
   <div class="sending-overlay" id="sending-overlay">
     <div class="sending-spinner"></div>
-    <h2>Construyendo tu autoridad digital…</h2>
-    <p>Generando tu ficha optimizada para motores de IA</p>
+    <h2>Confirmando tu pago…</h2>
+    <p>No cierres esta página</p>
   </div>
 
 <script>
 (() => {
   'use strict';
+  // El flujo «SITIO · 5 Entrega» comprueba el pago con Mercado Pago antes de entregar nada.
+  const URL_ENTREGA = 'https://honest-clematis-142433.hostingersite.com/webhook/entrega-psc';
+  const $ = (id) => document.getElementById(id);
+  const q = new URLSearchParams(window.location.search);
+  const pedido = q.get('pedido') || q.get('external_reference') || '';
+  const pago = q.get('payment_id') || q.get('collection_id') || '';
+  const campos = ['negocio', 'giro', 'ciudad', 'sitio', 'dato', 'telefono'];
+  const error = $('form-error'), boton = $('submit-btn'), espera = $('sending-overlay');
+  const AYUDA = ' Si ya pagaste, escríbenos por WhatsApp: <a href="https://wa.link/f41oyi" target="_blank" rel="noopener" style="color:#67e8f9">abrir chat</a>.';
 
-  // ════════════════════════════════════════════════════════════
-  // CONFIGURACIÓN — Webhook del workflow PSC 3 (Directorio GEO)
-  // ════════════════════════════════════════════════════════════
-  const N8N_PSC3_URL = 'https://n8n-po5n.srv1769442.hstgr.cloud/webhook/nuevo-cliente-geo';
-  const N8N_PSC2_URL = 'https://n8n-po5n.srv1769442.hstgr.cloud/webhook/pago-exitoso';
-  const PAGINA_GRACIAS = '/gracias.html';
-
-  // Recuperar los datos del cliente. Estrategia robusta de 3 capas:
-  // 1) localStorage (lo más confiable en el mismo navegador).
-  // 2) external_reference que Mercado Pago devuelve en la URL.
-  // 3) payment_id de la URL (por si hay que consultar a MP).
-  let lead = {};
-
-  // Capa 1: localStorage / sessionStorage (sobrevive en el mismo navegador).
   try {
-    const raw = localStorage.getItem('psc_lead') || sessionStorage.getItem('psc_lead');
-    if (raw) {
-      const d = JSON.parse(raw);
-      lead = {
-        name: d.name || '', email: d.email || '', company: d.company || '',
-        website: d.website || '', score: d.score != null ? d.score : null, tier: d.tier || ''
-      };
-    }
-  } catch (e) { console.warn('localStorage no disponible:', e); }
+    const lead = JSON.parse(localStorage.getItem('psc_lead') || sessionStorage.getItem('psc_lead') || '{}');
+    if (lead.company && !$('negocio').value) $('negocio').value = lead.company;
+    if (lead.website && !$('sitio').value) $('sitio').value = lead.website;
+  } catch (e) { console.warn('Sin datos guardados en este navegador'); }
 
-  // Capa 2: external_reference de la URL (formato compacto: e,n,c,w,s,t).
-  try {
-    const params = new URLSearchParams(window.location.search);
-    const extRef = params.get('external_reference');
-    if (extRef && (!lead.email || !lead.company)) {
-      const d = JSON.parse(decodeURIComponent(extRef));
-      lead = {
-        name: lead.name || d.n || '',
-        email: lead.email || d.e || '',
-        company: lead.company || d.c || '',
-        website: lead.website || d.w || '',
-        score: lead.score != null ? lead.score : (d.s != null ? d.s : null),
-        tier: lead.tier || d.t || ''
-      };
-    }
-    // Guardar el payment_id por si se necesita
-    window.PSC_PAYMENT_ID = params.get('payment_id') || params.get('collection_id') || '';
-  } catch (e) { console.warn('No se pudo leer external_reference:', e); }
+  if (!/^[0-9a-f-]{36}$/.test(pedido) || !/^\d{1,20}$/.test(pago)) {
+    boton.disabled = true;
+    error.innerHTML = 'No encontramos tu pago en este enlace. Ábrelo desde el correo que te mandamos.' + AYUDA;
+  }
+  campos.forEach((id) => $(id).addEventListener('input', () => { $(id).classList.remove('invalid'); error.textContent = ''; }));
 
-  // Prefill: cargar los datos que ya tenemos del cliente.
-  const negocioInput = document.getElementById('negocio');
-  const sitioInput = document.getElementById('sitio');
-  const correoInput = document.getElementById('correo');
-  if (lead.company && !negocioInput.value) {
-    negocioInput.value = lead.company;
-  }
-  if (lead.email && !correoInput.value) {
-    correoInput.value = lead.email;
-    // Ya tenemos su correo: no se lo pedimos de nuevo (el campo queda oculto
-    // pero con el valor cargado; solo aparece si el dato se perdió).
-    const campoCorreo = document.getElementById('campo-correo');
-    if (campoCorreo) campoCorreo.style.display = 'none';
-  }
-  if (lead.website && !sitioInput.value) {
-    sitioInput.value = lead.website;
+  const sitioLimpio = () => {
+    const v = $('sitio').value.trim();
+    return v && !/^https?:\/\//i.test(v) ? 'https://' + v : v;
+  };
+  function valida() {
+    const minimos = { negocio: 2, giro: 3, ciudad: 2, dato: 10 };
+    const faltan = Object.keys(minimos).filter((id) => $(id).value.trim().length < minimos[id]);
+    if (sitioLimpio() && !/^https?:\/\/[a-z0-9.-]+\.[a-z]{2,}(:\d+)?(\/[^\s<>"']*)?$/i.test(sitioLimpio())) faltan.push('sitio');
+    faltan.forEach((id) => $(id).classList.add('invalid'));
+    if (faltan.length) error.textContent = 'Revisa los campos marcados.';
+    return !faltan.length;
   }
 
-  const negocio = document.getElementById('negocio');
-  const giro = document.getElementById('giro');
-  const ciudad = document.getElementById('ciudad');
-  const dato = document.getElementById('dato');
-  const correo = document.getElementById('correo');
-  const telefono = document.getElementById('telefono');
-  const formError = document.getElementById('form-error');
-  const submitBtn = document.getElementById('submit-btn');
-  const overlay = document.getElementById('sending-overlay');
-
-  // Limpiar error al escribir
-  [negocio, giro, ciudad, sitioInput, dato, correo, telefono].forEach(el => {
-    el.addEventListener('input', () => {
-      el.classList.remove('invalid');
-      formError.textContent = '';
-    });
-  });
-
-  function validar() {
-    let ok = true;
-    [negocio, giro, ciudad, dato, correo].forEach(el => el.classList.remove('invalid'));
-
-    if (negocio.value.trim().length < 2) { negocio.classList.add('invalid'); ok = false; }
-    if (giro.value.trim().length < 3) { giro.classList.add('invalid'); ok = false; }
-    if (ciudad.value.trim().length < 2) { ciudad.classList.add('invalid'); ok = false; }
-    if (dato.value.trim().length < 15) { dato.classList.add('invalid'); ok = false; }
-    const emailRx = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-    if (!emailRx.test(correo.value.trim())) { correo.classList.add('invalid'); ok = false; }
-
-    if (!ok) {
-      formError.textContent = 'Completa el nombre del negocio, giro, ciudad, un dato específico y un correo válido.';
-    }
-    return ok;
-  }
-
-  submitBtn.addEventListener('click', async () => {
-    if (!validar()) return;
-
-    const emailFinal = correo.value.trim().toLowerCase();
-
-    // Payload para PSC 3 (ficha del directorio GEO)
-    const payloadGEO = {
-      nombre: negocio.value.trim(),
-      nicho: giro.value.trim(),
-      ciudad: ciudad.value.trim(),
-      url: (sitioInput.value.trim() || lead.website || ''),
-      dato: dato.value.trim(),
-      telefono: telefono.value.trim(),
-      email: emailFinal,
-      contacto: lead.name || ''
-    };
-
-    // Payload para PSC 2 (informe PDF) — rama "datos_directos" del Router
-    const payloadPDF = {
-      name: lead.name || negocio.value.trim(),
-      email: emailFinal,
-      company: negocio.value.trim(),
-      score: lead.score != null ? lead.score : null,
-      tier: lead.tier || '',
-      payment_ref: window.PSC_PAYMENT_ID || '',
-      paidAt: new Date().toISOString()
-    };
-
-    // Mostrar overlay de carga
-    submitBtn.disabled = true;
-    overlay.classList.add('show');
-
-    // Disparar AMBOS procesos en segundo plano con keepalive:
-    // las peticiones se completan aunque naveguemos a gracias de inmediato.
+  boton.addEventListener('click', async () => {
+    if (!valida()) return;
+    boton.disabled = true;
+    espera.classList.add('show');
     try {
-      fetch(N8N_PSC3_URL, {
+      const r = await fetch(URL_ENTREGA, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(payloadGEO),
-        keepalive: true
-      }).catch(() => {});
-
-      fetch(N8N_PSC2_URL, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(payloadPDF),
-        keepalive: true
-      }).catch(() => {});
-    } catch (e) { console.warn('Error al disparar procesos:', e); }
-
-    // Guardar el correo para que gracias.html lo muestre, y limpiar el lead.
-    try {
-      localStorage.setItem('psc_informe_email', emailFinal);
-      localStorage.removeItem('psc_lead');
-      sessionStorage.removeItem('psc_lead');
-    } catch (e) {}
-
-    // Breve pausa para que las peticiones salgan, y a gracias.
-    setTimeout(() => { window.location.href = PAGINA_GRACIAS; }, 1200);
+        body: JSON.stringify({ pedido, payment_id: pago, negocio: $('negocio').value.trim(), giro: $('giro').value.trim(), ciudad: $('ciudad').value.trim(), dato: $('dato').value.trim(), sitio: sitioLimpio(), telefono: $('telefono').value.trim() })
+      });
+      const d = await r.json().catch(() => ({}));
+      if (!r.ok || !d.ok) throw new Error(d.mensaje || 'No pudimos confirmar tu pago. Intenta de nuevo en un minuto.');
+      try { localStorage.removeItem('psc_lead'); sessionStorage.removeItem('psc_lead'); } catch (e) { console.warn('No se pudo limpiar'); }
+      window.location.href = '/gracias.html';
+    } catch (e) {
+      espera.classList.remove('show');
+      boton.disabled = false;
+      error.textContent = e instanceof TypeError ? 'No hay conexión. Intenta de nuevo.' : e.message;
+      error.insertAdjacentHTML('beforeend', AYUDA);
+    }
   });
 })();
 </script>
